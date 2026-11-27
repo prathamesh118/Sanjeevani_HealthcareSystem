@@ -12,7 +12,11 @@ import {
   TriagePriority,
   Vitals,
   FollowUpType,
-  UserProfile
+  UserProfile,
+  MedicineItem,
+  MedicineDispenseRecord,
+  EmergencyDispatch,
+  HospitalBedCapacity
 } from '../types';
 import {
   initialPatients,
@@ -22,7 +26,11 @@ import {
   initialAppointments,
   initialFacilities,
   initialAuditLogs,
-  demoUsers
+  demoUsers,
+  initialMedicines,
+  initialDispenseRecords,
+  initialDispatches,
+  initialBedCapacities
 } from '../data/seedData';
 import { translations, TranslationStrings } from '../translations';
 import { calculateTriage } from '../utils/triage';
@@ -49,6 +57,10 @@ interface HealthContextType {
   appointments: Appointment[];
   facilities: Facility[];
   auditLogs: AuditLog[];
+  medicines: MedicineItem[];
+  dispenseRecords: MedicineDispenseRecord[];
+  emergencyDispatches: EmergencyDispatch[];
+  bedCapacities: HospitalBedCapacity[];
   
   // Offline Simulation
   isOffline: boolean;
@@ -66,6 +78,9 @@ interface HealthContextType {
 
   // Core Actions for Flow
   addPatient: (data: Omit<Patient, 'id' | 'registeredDate' | 'avatarColor'>) => Patient;
+  addAppointment: (appointment: Appointment) => void;
+  addEncounter: (encounter: Encounter) => void;
+  addFollowUp: (followUp: FollowUp) => void;
   recordEncounter: (data: {
     patientId: string;
     symptoms: string[];
@@ -112,6 +127,41 @@ interface HealthContextType {
     referralId?: string;
   }) => FollowUp;
   completeFollowUp: (followUpId: string, completionNotes: string) => void;
+  dispenseMedicine: (data: {
+    medicineId: string;
+    patientId: string;
+    quantity: number;
+    instructions: string;
+    encounterId?: string;
+  }) => boolean;
+  updateMedicineStock: (medicineId: string, newStock: number) => void;
+  addMedicine: (medicine: Omit<MedicineItem, 'id'>) => MedicineItem;
+  dispatchEmergencyAmbulance: (data: {
+    ambulanceNumber: string;
+    driverName: string;
+    driverPhone: string;
+    patientId: string;
+    patientName: string;
+    patientAge: number;
+    patientGender?: string;
+    pickupLocation: string;
+    destinationFacility: string;
+    priority: 'Red (Critical)' | 'Yellow (Urgent)';
+    triageReason: string;
+    etaMinutes: number;
+    assignedBedType?: 'ICU' | 'Oxygen Bed' | 'Ventilator' | 'Trauma Ward';
+    assignedBedNumber?: string;
+    vitalsSummary: string;
+  }) => EmergencyDispatch;
+  updateDispatchStatus: (
+    dispatchId: string,
+    status: EmergencyDispatch['status'],
+    etaMinutes?: number
+  ) => void;
+  updateBedCapacity: (
+    facilityId: string,
+    updates: Partial<HospitalBedCapacity>
+  ) => void;
   togglePatientConsent: (patientId: string) => void;
   resetDemoData: () => void;
 
@@ -129,28 +179,58 @@ const STORAGE_KEY = 'sanjeevani_app_state_v1';
 export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
     try {
+      const sessionSaved = sessionStorage.getItem(STORAGE_KEY + '_currentUser');
+      if (sessionSaved) return JSON.parse(sessionSaved);
       const saved = localStorage.getItem(STORAGE_KEY + '_currentUser');
-      return saved ? JSON.parse(saved) : demoUsers[3]; // Sunita Bai (ASHA) by default
+      return saved ? JSON.parse(saved) : null;
     } catch {
-      return demoUsers[3];
+      return null;
     }
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     try {
+      const sessionAuth = sessionStorage.getItem(STORAGE_KEY + '_isAuth');
+      if (sessionAuth) return JSON.parse(sessionAuth);
       const saved = localStorage.getItem(STORAGE_KEY + '_isAuth');
-      return saved !== null ? JSON.parse(saved) : true;
+      return saved ? JSON.parse(saved) : false;
     } catch {
-      return true;
+      return false;
     }
   });
 
   const [currentRole, setCurrentRole] = useState<UserRole>(() => {
     if (currentUser) return currentUser.role;
-    return 'asha';
+    return 'doctor';
   });
 
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguageState] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY + '_language');
+      return (saved === 'hi' || saved === 'mr' || saved === 'en') ? (saved as Language) : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+
+  const setLanguage = (lang: Language) => {
+    setLanguageState(lang);
+    try {
+      localStorage.setItem(STORAGE_KEY + '_language', lang);
+    } catch {
+      // ignore
+    }
+    const label =
+      lang === 'hi'
+        ? 'भाषा: हिन्दी चुनी गई (UI अपडेट किया गया)'
+        : lang === 'mr'
+        ? 'भाषा: मराठी निवडली (UI अपडेट केले)'
+        : 'Language: English selected';
+    setNotification({
+      type: 'info',
+      message: label
+    });
+  };
   const [isOffline, setIsOffline] = useState<boolean>(false);
   const [pendingOfflineSyncCount, setPendingOfflineSyncCount] = useState<number>(3);
   const [demoStep, setDemoStep] = useState<number>(1);
@@ -220,6 +300,42 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   });
 
+  const [medicines, setMedicines] = useState<MedicineItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY + '_medicines');
+      return saved ? JSON.parse(saved) : initialMedicines;
+    } catch {
+      return initialMedicines;
+    }
+  });
+
+  const [dispenseRecords, setDispenseRecords] = useState<MedicineDispenseRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY + '_dispenseRecords');
+      return saved ? JSON.parse(saved) : initialDispenseRecords;
+    } catch {
+      return initialDispenseRecords;
+    }
+  });
+
+  const [emergencyDispatches, setEmergencyDispatches] = useState<EmergencyDispatch[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY + '_emergencyDispatches');
+      return saved ? JSON.parse(saved) : initialDispatches;
+    } catch {
+      return initialDispatches;
+    }
+  });
+
+  const [bedCapacities, setBedCapacities] = useState<HospitalBedCapacity[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY + '_bedCapacities');
+      return saved ? JSON.parse(saved) : initialBedCapacities;
+    } catch {
+      return initialBedCapacities;
+    }
+  });
+
   const [selectedPatientId, setSelectedPatientId] = useState<string>('pat-101');
   const [activeTeleconsultPatient, setActiveTeleconsultPatient] = useState<Patient | null>(null);
   const [selectedCasePatient, setSelectedCasePatient] = useState<Patient | null>(null);
@@ -234,17 +350,30 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       localStorage.setItem(STORAGE_KEY + '_appointments', JSON.stringify(appointments));
       localStorage.setItem(STORAGE_KEY + '_facilities', JSON.stringify(facilities));
       localStorage.setItem(STORAGE_KEY + '_auditlogs', JSON.stringify(auditLogs));
+      localStorage.setItem(STORAGE_KEY + '_medicines', JSON.stringify(medicines));
+      localStorage.setItem(STORAGE_KEY + '_dispenseRecords', JSON.stringify(dispenseRecords));
+      localStorage.setItem(STORAGE_KEY + '_emergencyDispatches', JSON.stringify(emergencyDispatches));
+      localStorage.setItem(STORAGE_KEY + '_bedCapacities', JSON.stringify(bedCapacities));
       localStorage.setItem(STORAGE_KEY + '_currentUser', JSON.stringify(currentUser));
       localStorage.setItem(STORAGE_KEY + '_isAuth', JSON.stringify(isAuthenticated));
     } catch (e) {
       console.error('Failed to sync to local storage', e);
     }
-  }, [patients, encounters, referrals, followUps, appointments, facilities, auditLogs, currentUser, isAuthenticated]);
+  }, [patients, encounters, referrals, followUps, appointments, facilities, auditLogs, medicines, dispenseRecords, emergencyDispatches, bedCapacities, currentUser, isAuthenticated]);
 
   const login = (user: UserProfile) => {
     setCurrentUser(user);
     setIsAuthenticated(true);
     setCurrentRole(user.role);
+
+    try {
+      sessionStorage.setItem(STORAGE_KEY + '_currentUser', JSON.stringify(user));
+      sessionStorage.setItem(STORAGE_KEY + '_isAuth', JSON.stringify(true));
+      localStorage.setItem(STORAGE_KEY + '_currentUser', JSON.stringify(user));
+      localStorage.setItem(STORAGE_KEY + '_isAuth', JSON.stringify(true));
+    } catch {
+      // ignore
+    }
 
     if (user.role === 'patient' && user.linkedPatientId) {
       setSelectedPatientId(user.linkedPatientId);
@@ -266,6 +395,15 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const logout = () => {
     setIsAuthenticated(false);
+    setCurrentUser(null);
+    try {
+      sessionStorage.removeItem(STORAGE_KEY + '_currentUser');
+      sessionStorage.removeItem(STORAGE_KEY + '_isAuth');
+      localStorage.removeItem(STORAGE_KEY + '_currentUser');
+      localStorage.removeItem(STORAGE_KEY + '_isAuth');
+    } catch {
+      // ignore
+    }
     setNotification({
       message: 'Logged out. Please select a role or profile to sign in.',
       type: 'info'
@@ -411,6 +549,52 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     return { encounter: newEncounter, triagePriority: triage.priority };
+  };
+
+  const addAppointment = (appointment: Appointment) => {
+    setAppointments(prev => [appointment, ...prev]);
+    addAudit(
+      'Teleconsultation Appointment Scheduled',
+      currentRole,
+      currentUser?.name || 'Doctor',
+      currentUser?.facility || 'Primary Health Centre',
+      `Scheduled for ${appointment.patientName} on ${appointment.date} at ${appointment.time}`
+    );
+  };
+
+  const addEncounter = (encounter: Encounter) => {
+    setEncounters(prev => [encounter, ...prev]);
+    if (encounter.vitals) {
+      setPatients(prev =>
+        prev.map(p => {
+          if (p.id === encounter.patientId) {
+            return {
+              ...p,
+              lastVitals: encounter.vitals
+            };
+          }
+          return p;
+        })
+      );
+    }
+    addAudit(
+      'Consultation Encounter Recorded',
+      encounter.recordedByRole,
+      encounter.recordedByName,
+      encounter.facilityName,
+      `Clinical diagnosis: ${encounter.diagnosisNotes || 'Teleconsultation Completed'}`
+    );
+  };
+
+  const addFollowUp = (followUp: FollowUp) => {
+    setFollowUps(prev => [followUp, ...prev]);
+    addAudit(
+      'Home Follow-up Assigned',
+      currentRole,
+      currentUser?.name || 'Doctor',
+      currentUser?.facility || 'Primary Health Centre',
+      `Assigned to ASHA ${followUp.assignedToAshaName} for ${followUp.patientName}`
+    );
   };
 
   const createReferral = (data: {
@@ -692,6 +876,222 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
+  const dispenseMedicine = (data: {
+    medicineId: string;
+    patientId: string;
+    quantity: number;
+    instructions: string;
+    encounterId?: string;
+  }): boolean => {
+    const med = medicines.find(m => m.id === data.medicineId);
+    if (!med) {
+      setNotification({ message: 'Medicine not found in inventory', type: 'alert' });
+      return false;
+    }
+    if (med.currentStock < data.quantity) {
+      setNotification({
+        message: `Insufficient stock! Only ${med.currentStock} ${med.unit} available.`,
+        type: 'alert'
+      });
+      return false;
+    }
+
+    const patient = patients.find(p => p.id === data.patientId);
+    const patName = patient?.name || 'Patient';
+
+    // Deduct stock
+    setMedicines(prev =>
+      prev.map(m =>
+        m.id === data.medicineId
+          ? { ...m, currentStock: m.currentStock - data.quantity }
+          : m
+      )
+    );
+
+    // Create dispense record
+    const newRecord: MedicineDispenseRecord = {
+      id: `dsp-${Date.now().toString().slice(-4)}`,
+      medicineId: data.medicineId,
+      medicineName: med.name,
+      strength: med.strength,
+      patientId: data.patientId,
+      patientName: patName,
+      quantity: data.quantity,
+      dispensedBy: currentUser?.name || 'Pharmacist / Healthcare Worker',
+      dispensedDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
+      instructions: data.instructions || 'Take as advised by medical officer.',
+      facilityName: currentUser?.facility || med.facilityName,
+      encounterId: data.encounterId
+    };
+
+    setDispenseRecords(prev => [newRecord, ...prev]);
+
+    addAudit(
+      'Medicine Dispensed',
+      currentRole,
+      currentUser?.name || 'Staff',
+      currentUser?.facility || med.facilityName,
+      `Dispensed ${data.quantity} units of ${med.name} (${med.strength}) to ${patName}. Remaining stock: ${med.currentStock - data.quantity}`,
+      data.patientId,
+      patName
+    );
+
+    setNotification({
+      message: `Successfully dispensed ${data.quantity} units of ${med.name} to ${patName}!`,
+      type: 'success'
+    });
+
+    return true;
+  };
+
+  const updateMedicineStock = (medicineId: string, newStock: number) => {
+    setMedicines(prev =>
+      prev.map(m => {
+        if (m.id === medicineId) {
+          addAudit(
+            'Stock Adjustment',
+            currentRole,
+            currentUser?.name || 'Staff',
+            m.facilityName,
+            `Adjusted stock for ${m.name} from ${m.currentStock} to ${newStock} units.`
+          );
+          return { ...m, currentStock: Math.max(0, newStock) };
+        }
+        return m;
+      })
+    );
+    setNotification({
+      message: 'Medicine inventory stock updated.',
+      type: 'info'
+    });
+  };
+
+  const addMedicine = (data: Omit<MedicineItem, 'id'>): MedicineItem => {
+    const newMed: MedicineItem = {
+      ...data,
+      id: `med-${Date.now().toString().slice(-4)}`
+    };
+    setMedicines(prev => [newMed, ...prev]);
+    addAudit(
+      'New Medicine Added',
+      currentRole,
+      currentUser?.name || 'Staff',
+      newMed.facilityName,
+      `Added ${newMed.name} (${newMed.strength}) to facility formulary.`
+    );
+    setNotification({
+      message: `${newMed.name} added to formulary.`,
+      type: 'success'
+    });
+    return newMed;
+  };
+
+  const dispatchEmergencyAmbulance = (data: {
+    ambulanceNumber: string;
+    driverName: string;
+    driverPhone: string;
+    patientId: string;
+    patientName: string;
+    patientAge: number;
+    patientGender?: string;
+    pickupLocation: string;
+    destinationFacility: string;
+    priority: 'Red (Critical)' | 'Yellow (Urgent)';
+    triageReason: string;
+    etaMinutes: number;
+    assignedBedType?: 'ICU' | 'Oxygen Bed' | 'Ventilator' | 'Trauma Ward';
+    assignedBedNumber?: string;
+    vitalsSummary: string;
+  }): EmergencyDispatch => {
+    const newDispatch: EmergencyDispatch = {
+      id: `disp-${Date.now().toString().slice(-4)}`,
+      ambulanceNumber: data.ambulanceNumber,
+      driverName: data.driverName,
+      driverPhone: data.driverPhone,
+      patientId: data.patientId,
+      patientName: data.patientName,
+      patientAge: data.patientAge,
+      patientGender: data.patientGender || 'Unknown',
+      pickupLocation: data.pickupLocation,
+      destinationFacility: data.destinationFacility,
+      status: 'Dispatched',
+      priority: data.priority,
+      triageReason: data.triageReason,
+      dispatchedAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
+      etaMinutes: data.etaMinutes,
+      assignedBedType: data.assignedBedType,
+      assignedBedNumber: data.assignedBedNumber,
+      vitalsSummary: data.vitalsSummary
+    };
+
+    setEmergencyDispatches(prev => [newDispatch, ...prev]);
+
+    addAudit(
+      '108 Ambulance Dispatched',
+      currentRole,
+      currentUser?.name || 'Emergency Dispatcher',
+      '108 Emergency Command Hub',
+      `Dispatched ambulance ${data.ambulanceNumber} to ${data.pickupLocation} for ${data.patientName}. Priority: ${data.priority}. Reserved ${data.assignedBedType || 'Bed'} at ${data.destinationFacility}.`,
+      data.patientId,
+      data.patientName
+    );
+
+    setNotification({
+      message: `🚨 108 Ambulance Dispatched for ${data.patientName}! Destination: ${data.destinationFacility}`,
+      type: 'alert'
+    });
+
+    return newDispatch;
+  };
+
+  const updateDispatchStatus = (
+    dispatchId: string,
+    status: EmergencyDispatch['status'],
+    etaMinutes?: number
+  ) => {
+    setEmergencyDispatches(prev =>
+      prev.map(d => {
+        if (d.id === dispatchId) {
+          const updated = {
+            ...d,
+            status,
+            etaMinutes: etaMinutes !== undefined ? etaMinutes : (status === 'Arrived at Emergency' ? 0 : d.etaMinutes)
+          };
+          addAudit(
+            'Ambulance Status Updated',
+            currentRole,
+            currentUser?.name || 'Dispatcher',
+            '108 Emergency Command',
+            `Ambulance ${d.ambulanceNumber} status transitioned to: ${status}.`
+          );
+          return updated;
+        }
+        return d;
+      })
+    );
+    setNotification({
+      message: `Ambulance dispatch status updated: ${status}`,
+      type: 'info'
+    });
+  };
+
+  const updateBedCapacity = (
+    facilityId: string,
+    updates: Partial<HospitalBedCapacity>
+  ) => {
+    setBedCapacities(prev =>
+      prev.map(b =>
+        b.facilityId === facilityId
+          ? { ...b, ...updates, lastUpdated: new Date().toISOString().replace('T', ' ').slice(0, 16) }
+          : b
+      )
+    );
+    setNotification({
+      message: 'Facility bed capacity status updated.',
+      type: 'info'
+    });
+  };
+
   const togglePatientConsent = (patientId: string) => {
     setPatients(prev =>
       prev.map(p => {
@@ -744,6 +1144,10 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     localStorage.removeItem(STORAGE_KEY + '_appointments');
     localStorage.removeItem(STORAGE_KEY + '_facilities');
     localStorage.removeItem(STORAGE_KEY + '_auditlogs');
+    localStorage.removeItem(STORAGE_KEY + '_medicines');
+    localStorage.removeItem(STORAGE_KEY + '_dispenseRecords');
+    localStorage.removeItem(STORAGE_KEY + '_emergencyDispatches');
+    localStorage.removeItem(STORAGE_KEY + '_bedCapacities');
 
     setPatients(initialPatients);
     setEncounters(initialEncounters);
@@ -752,6 +1156,10 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAppointments(initialAppointments);
     setFacilities(initialFacilities);
     setAuditLogs(initialAuditLogs);
+    setMedicines(initialMedicines);
+    setDispenseRecords(initialDispenseRecords);
+    setEmergencyDispatches(initialDispatches);
+    setBedCapacities(initialBedCapacities);
     setDemoStep(1);
     setCurrentUser(demoUsers[3]);
     setIsAuthenticated(true);
@@ -789,6 +1197,10 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         appointments,
         facilities,
         auditLogs,
+        medicines,
+        dispenseRecords,
+        emergencyDispatches,
+        bedCapacities,
         isOffline,
         setIsOffline,
         pendingOfflineSyncCount,
@@ -800,12 +1212,21 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         selectedCasePatient,
         setSelectedCasePatient,
         addPatient,
+        addAppointment,
+        addEncounter,
+        addFollowUp,
         recordEncounter,
         createReferral,
         acceptReferral,
         recordConsultationOutcome,
         assignFollowUp,
         completeFollowUp,
+        dispenseMedicine,
+        updateMedicineStock,
+        addMedicine,
+        dispatchEmergencyAmbulance,
+        updateDispatchStatus,
+        updateBedCapacity,
         togglePatientConsent,
         resetDemoData,
         demoStep,

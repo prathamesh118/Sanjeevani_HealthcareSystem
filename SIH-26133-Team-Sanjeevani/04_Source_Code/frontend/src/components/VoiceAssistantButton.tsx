@@ -3,7 +3,11 @@ import { Sparkles, Mic, Volume2 } from 'lucide-react';
 import { VoiceAssistant } from './VoiceAssistant';
 import { useHealth } from '../context/HealthContext';
 
-export const VoiceAssistantButton: React.FC = () => {
+interface VoiceAssistantButtonProps {
+  onNavigateToModule?: (module: any) => void;
+}
+
+export const VoiceAssistantButton: React.FC<VoiceAssistantButtonProps> = ({ onNavigateToModule }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { currentRole, language } = useHealth();
 
@@ -43,7 +47,11 @@ export const VoiceAssistantButton: React.FC = () => {
       </div>
 
       {/* Voice Assistant Modal */}
-      <VoiceAssistant isOpen={isOpen} onClose={() => setIsOpen(false)} />
+      <VoiceAssistant
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        onNavigateToModule={onNavigateToModule}
+      />
     </>
   );
 };

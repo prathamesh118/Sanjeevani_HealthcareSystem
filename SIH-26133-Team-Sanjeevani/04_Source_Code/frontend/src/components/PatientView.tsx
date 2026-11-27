@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useHealth } from '../context/HealthContext';
 import {
   Heart,
@@ -21,10 +21,15 @@ import {
   AlertTriangle,
   Mic,
   Phone,
+  PhoneOff,
+  Video,
   HelpCircle,
-  Volume2
+  Volume2,
+  VolumeX,
+  X
 } from 'lucide-react';
 import { PatientTimelineModal } from './PatientTimelineModal';
+import { teleconsultService, TeleconsultSession } from '../services/teleconsultService';
 import patientFamilyImg from '../assets/images/patient_family_wellness_1788025804396.jpg';
 
 export const PatientView: React.FC = () => {
@@ -37,16 +42,96 @@ export const PatientView: React.FC = () => {
     appointments,
     togglePatientConsent,
     setActiveTeleconsultPatient,
+    currentUser,
+    setNotification,
     t,
     language
   } = useHealth();
 
   const [showTimeline, setShowTimeline] = useState(false);
 
+  // Incoming Call State
+  const [incomingCall, setIncomingCall] = useState<TeleconsultSession | null>(null);
+  const [isRingtoneMuted, setIsRingtoneMuted] = useState(false);
+  const [missedCalls, setMissedCalls] = useState<Array<{ doctorName: string; facility: string; time: string }>>([]);
+
   const currentPatient = patients.find(p => p.id === selectedPatientId) || patients[0];
   const patientReferrals = referrals.filter(r => r.patientId === currentPatient.id);
   const patientFollowUps = followUps.filter(f => f.patientId === currentPatient.id);
   const patientAppointments = appointments.filter(a => a.patientId === currentPatient.id);
+
+  // Register Patient with Signaling Server & Listen for Calls
+  useEffect(() => {
+    // Register as current patient
+    teleconsultService.init({
+      id: currentPatient.id,
+      role: 'patient',
+      name: currentPatient.name,
+      facility: currentPatient.village || 'Rampur Field',
+      identifier: currentPatient.abhaId || currentPatient.id,
+      designation: 'Citizen Patient'
+    });
+
+    teleconsultService.onIncomingCall((session) => {
+      console.log('[PatientView] Received incoming call:', session);
+      if (session.patientId === currentPatient.id) {
+        setIncomingCall(session);
+        setIsRingtoneMuted(false);
+      }
+    });
+
+    teleconsultService.onCallStatus((update) => {
+      if (update.status === 'cancelled' || update.status === 'missed') {
+        if (incomingCall) {
+          setMissedCalls(prev => [
+            {
+              doctorName: incomingCall.doctorName,
+              facility: incomingCall.doctorFacility,
+              time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            },
+            ...prev
+          ]);
+        }
+        setIncomingCall(null);
+      }
+    });
+
+    teleconsultService.onCallAccepted(() => {
+      setIncomingCall(null);
+      setActiveTeleconsultPatient(currentPatient);
+    });
+
+    return () => {
+      teleconsultService.stopRingtone();
+    };
+  }, [currentPatient]);
+
+  const handleAcceptCall = () => {
+    if (!incomingCall) return;
+    teleconsultService.acceptCall(incomingCall.consultationId, currentPatient.id);
+    setIncomingCall(null);
+    setActiveTeleconsultPatient(currentPatient);
+  };
+
+  const handleDeclineCall = (reason = 'Patient is busy or unavailable') => {
+    if (!incomingCall) return;
+    teleconsultService.declineCall(incomingCall.consultationId, currentPatient.id, reason);
+    setIncomingCall(null);
+    setNotification({
+      type: 'info',
+      message: 'Call declined. Doctor has been notified.'
+    });
+  };
+
+  const handleToggleMuteRingtone = () => {
+    if (isRingtoneMuted) {
+      teleconsultService.playIncomingRingtone();
+      setIsRingtoneMuted(false);
+    } else {
+      teleconsultService.stopRingtone();
+      setIsRingtoneMuted(true);
+    }
+  };
 
   const vitals = currentPatient.lastVitals;
 
@@ -414,6 +499,33 @@ export const PatientView: React.FC = () => {
 
         {/* Sidebar: Appointments, Follow-ups, Helpline */}
         <div className="space-y-6">
+          {/* Missed Teleconsultations Alert */}
+          {missedCalls.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs font-extrabold text-amber-900">
+                <span className="flex items-center gap-1.5">
+                  <PhoneOff className="w-4 h-4 text-amber-700" />
+                  <span>Missed Teleconsultation Call</span>
+                </span>
+                <span className="text-[10px] bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded-full">New</span>
+              </div>
+              {missedCalls.map((mc, idx) => (
+                <div key={idx} className="bg-white p-2.5 rounded-xl border border-amber-200/60 text-xs">
+                  <div className="font-bold text-slate-900">{mc.doctorName}</div>
+                  <div className="text-[11px] text-slate-500">{mc.facility} &bull; {mc.time}</div>
+                  <div className="mt-2 flex gap-2">
+                    <a
+                      href={`tel:${currentPatient.linkedAshaPhone}`}
+                      className="flex-1 bg-teal-50 hover:bg-teal-100 text-teal-800 text-[11px] font-bold py-1.5 rounded-lg text-center border border-teal-200"
+                    >
+                      Call ASHA for Reconnect
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Upcoming Appointments */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between mb-3">
@@ -543,6 +655,73 @@ export const PatientView: React.FC = () => {
           patient={currentPatient}
           onClose={() => setShowTimeline(false)}
         />
+      )}
+
+      {/* Modal: Incoming Real-Time Teleconsultation Call */}
+      {incomingCall && (
+        <div className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-slate-900 border-2 border-emerald-500/80 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl text-white relative overflow-hidden">
+            {/* Background pulsating effect */}
+            <div className="absolute inset-0 bg-gradient-to-b from-teal-500/10 to-transparent pointer-events-none"></div>
+
+            {/* Top Mute Ringtone Button */}
+            <div className="absolute top-4 right-4">
+              <button
+                type="button"
+                onClick={handleToggleMuteRingtone}
+                className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                title={isRingtoneMuted ? 'Unmute Ringtone' : 'Mute Ringtone'}
+              >
+                {isRingtoneMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400 animate-pulse" />}
+              </button>
+            </div>
+
+            {/* Calling Avatar with Radar Ring Waves */}
+            <div className="relative mx-auto w-28 h-28 my-3 flex items-center justify-center">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="animate-pulse absolute inline-flex h-24 w-24 rounded-full bg-teal-600/30"></span>
+              <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-tr from-teal-700 to-emerald-600 text-white flex items-center justify-center shadow-xl border-2 border-emerald-300">
+                <Video className="w-9 h-9 text-white animate-bounce" />
+              </div>
+            </div>
+
+            <span className="inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 mb-2">
+              {language === 'hi' ? 'आगमन वीडियो परामर्श कॉल' : language === 'mr' ? 'इनकमिंग व्हिडिओ कन्सल्टेशन कॉल' : 'Incoming eSanjeevani Video Call'}
+            </span>
+
+            <h3 className="text-xl font-extrabold text-white mt-1">{incomingCall.doctorName}</h3>
+            <p className="text-xs font-semibold text-teal-300">{incomingCall.doctorRole}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">{incomingCall.doctorFacility}</p>
+
+            <div className="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3 my-4 text-left text-xs">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
+                {language === 'hi' ? 'परामर्श उद्देश्य:' : language === 'mr' ? 'परामर्श हेतू:' : 'Consultation Purpose:'}
+              </span>
+              <p className="text-slate-200 font-medium leading-relaxed">{incomingCall.reason}</p>
+            </div>
+
+            {/* Action Buttons: Accept & Decline */}
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => handleDeclineCall('Patient unable to attend call right now')}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold py-3 px-4 rounded-2xl transition-all cursor-pointer flex items-center justify-center space-x-2 shadow-lg shadow-rose-900/50 active:scale-95"
+              >
+                <PhoneOff className="w-4 h-4" />
+                <span>{language === 'hi' ? 'कॉल अस्वीकार करें' : language === 'mr' ? 'कॉल नाकारा' : 'Decline Call'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAcceptCall}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3 px-4 rounded-2xl transition-all cursor-pointer flex items-center justify-center space-x-2 shadow-lg shadow-emerald-900/50 active:scale-95 animate-pulse"
+              >
+                <Video className="w-4 h-4" />
+                <span>{language === 'hi' ? 'कॉल स्वीकार करें' : language === 'mr' ? 'कॉल स्वीकारा' : 'Accept Call'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

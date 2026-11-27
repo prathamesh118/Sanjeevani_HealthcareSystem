@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useHealth } from '../context/HealthContext';
-import { Referral, Patient, FollowUpType } from '../types';
+import { Referral, Patient, FollowUpType, Appointment } from '../types';
 import {
   Stethoscope,
   CheckCircle,
@@ -25,9 +25,14 @@ import {
   Hospital,
   ShieldCheck,
   Zap,
-  PhoneCall
+  PhoneCall,
+  PhoneOff,
+  Phone,
+  CheckCircle2,
+  X
 } from 'lucide-react';
 import { PatientTimelineModal } from './PatientTimelineModal';
+import { teleconsultService, CallStatusUpdate } from '../services/teleconsultService';
 import doctorTeleImg from '../assets/images/doctor_teleconsult_1788025790089.jpg';
 import ashaCareImg from '../assets/images/asha_worker_care_1788025776530.jpg';
 
@@ -35,10 +40,14 @@ export const DoctorView: React.FC = () => {
   const {
     referrals,
     patients,
+    currentUser,
     acceptReferral,
     recordConsultationOutcome,
     setActiveTeleconsultPatient,
+    addAppointment,
+    setNotification,
     setDemoStep,
+    language,
     t
   } = useHealth();
 
@@ -48,6 +57,94 @@ export const DoctorView: React.FC = () => {
   });
   const [showOutcomeModal, setShowOutcomeModal] = useState<boolean>(false);
   const [showTimelinePatient, setShowTimelinePatient] = useState<Patient | null>(null);
+
+  // Real-time Teleconsultation Calling State
+  const [callingState, setCallingState] = useState<'idle' | 'calling' | 'ringing' | 'accepted' | 'declined' | 'unavailable' | 'missed'>('idle');
+  const [callingMessage, setCallingMessage] = useState<string>('');
+  const [callingPatient, setCallingPatient] = useState<Patient | null>(null);
+
+  // Schedule Appointment Modal State
+  const [showScheduleModal, setShowScheduleModal] = useState<boolean>(false);
+  const [schedDate, setSchedDate] = useState<string>(new Date(Date.now() + 86400000).toISOString().split('T')[0]);
+  const [schedTime, setSchedTime] = useState<string>('11:00 AM');
+  const [schedPurpose, setSchedPurpose] = useState<string>('Follow-up High Risk Teleconsultation');
+
+  // Register with signaling service and listen for real-time teleconsult events
+  useEffect(() => {
+    if (currentUser) {
+      teleconsultService.init(currentUser);
+    }
+
+    teleconsultService.onCallStatus((update) => {
+      setCallingState(update.status);
+      setCallingMessage(update.message || update.reason || '');
+    });
+
+    teleconsultService.onCallAccepted((session) => {
+      setCallingState('accepted');
+      setCallingMessage('Patient accepted the call! Entering consultation room...');
+      setTimeout(() => {
+        setCallingState('idle');
+        const targetPat = patients.find(p => p.id === session.patientId);
+        if (targetPat) {
+          setActiveTeleconsultPatient(targetPat);
+        }
+      }, 700);
+    });
+  }, [currentUser, patients]);
+
+  // Handle Initiating Call
+  const handleStartCall = (patient: Patient) => {
+    setCallingPatient(patient);
+    setCallingState('calling');
+    setCallingMessage(`Connecting to ${patient.name}...`);
+
+    const consultationId = `tc_${patient.id}_${Date.now()}`;
+    teleconsultService.initiateCall({
+      consultationId,
+      patientId: patient.id,
+      patientName: patient.name,
+      doctorId: currentUser?.id || 'doc-201',
+      doctorName: currentUser?.name || 'Dr. Rajesh Kulkarni',
+      doctorRole: 'Doctor (Medical Officer)',
+      doctorFacility: currentUser?.facility || 'Chandur Primary Health Centre (PHC)',
+      reason: selectedReferral?.reason || 'Clinical Triage & Teleconsultation Review',
+      vitals: patient.lastVitals
+    });
+  };
+
+  const handleCancelCall = () => {
+    if (callingPatient) {
+      teleconsultService.cancelCall(`tc_${callingPatient.id}`);
+    }
+    setCallingState('idle');
+    setCallingPatient(null);
+  };
+
+  const handleConfirmSchedule = () => {
+    if (!currentPatient) return;
+
+    const newAppt: Appointment = {
+      id: `apt-${Date.now()}`,
+      patientId: currentPatient.id,
+      patientName: currentPatient.name,
+      providerName: currentUser?.name || 'Dr. Rajesh Kulkarni',
+      providerRole: 'Medical Officer (PHC)',
+      facilityName: currentUser?.facility || 'Chandur Primary Health Centre',
+      date: schedDate,
+      time: schedTime,
+      type: 'teleconsult',
+      status: 'Scheduled',
+      purpose: schedPurpose
+    };
+
+    addAppointment(newAppt);
+    setNotification({
+      type: 'success',
+      message: `Teleconsultation appointment scheduled for ${currentPatient.name} on ${schedDate} at ${schedTime}.`
+    });
+    setShowScheduleModal(false);
+  };
 
   // Consultation Outcome Form State
   const [doctorDiagnosis, setDoctorDiagnosis] = useState('Gestational Hypertension at 28 Weeks (High Risk ANC)');
@@ -69,6 +166,48 @@ export const DoctorView: React.FC = () => {
   const [followUpInstructions, setFollowUpInstructions] = useState(
     'Check Blood Pressure with digital cuff. Verify patient is taking Labetalol 100mg BD regularly. Inspect for worsening pedal edema.'
   );
+
+
+  // Multilingual Strings for Doctor OPD & Teleconsult Desk
+  const docStrings = {
+    doctorTitle: language === 'hi' ? 'डॉ. राजेश कुलकर्णी • चिकित्सा अधिकारी' : language === 'mr' ? 'डॉ. राजेश कुलकर्णी • वैद्यकीय अधिकारी' : 'Dr. Rajesh Kulkarni • Medical Officer',
+    facilityLabel: language === 'hi' ? 'सुविधा:' : language === 'mr' ? 'आरोग्य केंद्र:' : 'Facility:',
+    facilityName: language === 'hi' ? 'चांदूर प्राथमिक स्वास्थ्य केंद्र (PHC) • विशेषज्ञ टेली-परामर्श डेस्क' : language === 'mr' ? 'चांदूर प्राथमिक आरोग्य केंद्र (PHC) • विशेषज्ञ टेली-कन्सल्टेशन डेस्क' : 'Chandur Primary Health Centre (PHC) • Specialist Teleconsult Desk',
+    sortByUrgency: language === 'hi' ? 'प्राथमिकता अनुसार क्रमबद्ध' : language === 'mr' ? 'प्राधान्यतेनुसार क्रमवारी' : 'Sort by Urgency',
+    highToLow: language === 'hi' ? '(उच्च → निम्न)' : language === 'mr' ? '(उच्च → सामान्य)' : '(High → Low)',
+    normal: language === 'hi' ? '(सामान्य)' : language === 'mr' ? '(सामान्य)' : '(Normal)',
+    incomingReferrals: language === 'hi' ? 'आगमन उप-केंद्र रेफरल' : language === 'mr' ? 'प्राप्त उप-केंद्र रेफरल' : 'Incoming Sub-centre Referrals',
+    cases: language === 'hi' ? 'केस' : language === 'mr' ? 'केसेस' : 'Cases',
+    from: language === 'hi' ? 'प्रेषक:' : language === 'mr' ? 'कडून:' : 'From:',
+    by: language === 'hi' ? 'द्वारा:' : language === 'mr' ? 'द्वारे:' : 'By:',
+    status: language === 'hi' ? 'स्थिति:' : language === 'mr' ? 'स्थिती:' : 'Status:',
+    urgency: language === 'hi' ? 'प्राथमिकता' : language === 'mr' ? 'प्राधान्यता' : 'Urgency',
+    village: language === 'hi' ? 'गांव:' : language === 'mr' ? 'गाव:' : 'Village:',
+    referredFrom: language === 'hi' ? 'रेफरल केंद्र:' : language === 'mr' ? 'रेफरल केंद्र:' : 'Referred From:',
+    startVideoCall: language === 'hi' ? 'वीडियो कॉल शुरू करें' : language === 'mr' ? 'व्हिडिओ कॉल सुरू करा' : 'Start Video Call',
+    startVideoConsultation: language === 'hi' ? 'वीडियो परामर्श शुरू करें' : language === 'mr' ? 'व्हिडिओ कन्सल्टेशन सुरू करा' : 'Start Video Consultation',
+    schedule: language === 'hi' ? 'शेड्यूल' : language === 'mr' ? 'निश्चित करा' : 'Schedule',
+    scheduleForLater: language === 'hi' ? 'बाद के लिए निर्धारित करें' : language === 'mr' ? 'नंतरसाठी निश्चित करा' : 'Schedule for Later',
+    timeline: language === 'hi' ? 'टाइमलाइन' : language === 'mr' ? 'इतिहास' : 'Timeline',
+    triageSummary: language === 'hi' ? 'रेफरल कारण व फ्रंटलाइन ट्राइएज सारांश' : language === 'mr' ? 'रेफरल कारण व फ्रंटलाइन ट्राइएज सारांश' : 'Referral Trigger & Frontline Triage Summary',
+    patientVitals: language === 'hi' ? 'मरीज़ के शारीरिक लक्षण (वाइटल्स)' : language === 'mr' ? 'रुग्ण शारीरिक लक्षणे (व्हाइटल्स)' : 'Patient Examination & Vitals Summary',
+    bp: language === 'hi' ? 'रक्तचाप (बीपी)' : language === 'mr' ? 'रक्तदाब (बीपी)' : 'BP (mmHg)',
+    oxygen: language === 'hi' ? 'ऑक्सीजन (SpO2)' : language === 'mr' ? 'ऑक्सिजन (SpO2)' : 'Oxygen (SpO2)',
+    temperature: language === 'hi' ? 'तापमान' : language === 'mr' ? 'तापमान' : 'Temperature',
+    pulse: language === 'hi' ? 'नाड़ी गति' : language === 'mr' ? 'नाडीचे ठोके' : 'Pulse',
+    pastHistory: language === 'hi' ? 'पूर्व इतिहास व सह-रुग्णता:' : language === 'mr' ? 'मागील इतिहास व आजार:' : 'Past History & Comorbidities:',
+    noHistory: language === 'hi' ? 'कोई पूर्व इतिहास दर्ज नहीं।' : language === 'mr' ? 'मागील नोंदी उपलब्ध नाहीत.' : 'No prior chronic history on record.',
+    subcentreOnline: language === 'hi' ? 'उप-केंद्र ऑनलाइन' : language === 'mr' ? 'उप-केंद्र ऑनलाइन' : 'Sub-centre Online',
+    acceptCase: language === 'hi' ? 'केस स्वीकार करें' : language === 'mr' ? 'केस स्वीकारा' : 'Accept Referral Case',
+    recordOutcome: language === 'hi' ? 'परामर्श व डिजिटल प्रिस्क्रिप्शन दर्ज करें' : language === 'mr' ? 'सल्लामसलत व डिजिटल औषधोपचार नोंदवा' : 'Record Consultation Outcome & Rx',
+    viewUpdateRx: language === 'hi' ? 'प्रिस्क्रिप्शन देखें / अपडेट करें' : language === 'mr' ? 'औषधोपचार पहा / अपडेट करा' : 'View/Update Consultation Rx',
+    outcomeRecorded: language === 'hi' ? 'परामर्श संपन्न व दर्ज' : language === 'mr' ? 'सल्लामसलत पूर्ण व नोंदवले' : 'Consultation Outcome Recorded',
+    completedBadge: language === 'hi' ? 'पूर्ण' : language === 'mr' ? 'पूर्ण' : 'Completed',
+    diagnosis: language === 'hi' ? 'निदान:' : language === 'mr' ? 'निदान:' : 'Diagnosis:',
+    treatment: language === 'hi' ? 'उपचार:' : language === 'mr' ? 'उपचार:' : 'Treatment:',
+    advice: language === 'hi' ? 'सलाह:' : language === 'mr' ? 'सल्ला:' : 'Advice:',
+    noSelection: language === 'hi' ? 'केस विवरण देखने के लिए बाईं सूची से एक रेफरल चुनें।' : language === 'mr' ? 'केस तपशील पाहण्यासाठी डाव्या यादीतून रेफरल निवडा.' : 'Select a referral from the list on the left to review case details.'
+  };
 
   // Sort referrals by urgency
   const urgencyWeight = { emergency: 4, high: 3, medium: 2, low: 1 };
@@ -137,14 +276,14 @@ export const DoctorView: React.FC = () => {
           <div>
             <div className="flex items-center space-x-2">
               <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                Dr. Rajesh Kulkarni &bull; Medical Officer
+                {docStrings.doctorTitle}
               </h2>
               <span className="bg-teal-100 text-teal-900 text-xs font-bold px-2.5 py-0.5 rounded-full">
                 MBBS, DNB
               </span>
             </div>
             <p className="text-xs text-slate-600">
-              Facility: <strong>Chandur Primary Health Centre (PHC) &bull; Specialist Teleconsult Desk</strong>
+              {docStrings.facilityLabel} <strong>{docStrings.facilityName}</strong>
             </p>
           </div>
         </div>
@@ -159,7 +298,7 @@ export const DoctorView: React.FC = () => {
             }`}
           >
             <ArrowUpDown className="w-3.5 h-3.5" />
-            <span>Sort by Urgency {sortByUrgency ? '(High → Low)' : '(Normal)'}</span>
+            <span>{docStrings.sortByUrgency} {sortByUrgency ? docStrings.highToLow : docStrings.normal}</span>
           </button>
         </div>
       </div>
@@ -171,10 +310,10 @@ export const DoctorView: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
               <Hospital className="w-4 h-4 text-teal-700" />
-              <span>Incoming Sub-centre Referrals</span>
+              <span>{docStrings.incomingReferrals}</span>
             </h3>
             <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
-              {referrals.length} Cases
+              {referrals.length} {docStrings.cases}
             </span>
           </div>
 
@@ -217,8 +356,8 @@ export const DoctorView: React.FC = () => {
                   </p>
 
                   <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-200/80">
-                    <span>From: <strong>{ref.fromFacility.split('(')[0]}</strong></span>
-                    <span>By: {ref.referredByName}</span>
+                    <span>{docStrings.from} <strong>{ref.fromFacility.split('(')[0]}</strong></span>
+                    <span>{docStrings.by} {ref.referredByName}</span>
                   </div>
                 </div>
               );
@@ -243,34 +382,44 @@ export const DoctorView: React.FC = () => {
                     }`}>
                       {selectedReferral.urgency} Urgency
                     </span>
-                    <span className="text-xs text-slate-300">Status: <strong>{selectedReferral.status}</strong></span>
+                    <span className="text-xs text-slate-300">{docStrings.status} <strong>{selectedReferral.status}</strong></span>
                   </div>
                   <h3 className="text-xl font-bold text-white mt-1">
                     {selectedReferral.patientName} ({selectedReferral.patientAge}y, {selectedReferral.patientGender})
                   </h3>
                   <div className="text-xs text-slate-300">
-                    Village: {selectedReferral.patientVillage} &bull; Referred From: {selectedReferral.fromFacility}
+                    {docStrings.village} {selectedReferral.patientVillage} &bull; {docStrings.referredFrom} {selectedReferral.fromFacility}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   {currentPatient && (
                     <button
-                      onClick={() => setActiveTeleconsultPatient(currentPatient)}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer flex items-center space-x-1"
+                      onClick={() => handleStartCall(currentPatient)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center space-x-1.5 shadow-sm active:scale-95"
                     >
                       <Video className="w-3.5 h-3.5" />
-                      <span>Teleconsult</span>
+                      <span>{docStrings.startVideoCall}</span>
+                    </button>
+                  )}
+
+                  {currentPatient && (
+                    <button
+                      onClick={() => setShowScheduleModal(true)}
+                      className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer flex items-center space-x-1"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-teal-300" />
+                      <span>{docStrings.schedule}</span>
                     </button>
                   )}
 
                   {currentPatient && (
                     <button
                       onClick={() => setShowTimelinePatient(currentPatient)}
-                      className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer flex items-center space-x-1"
+                      className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer flex items-center space-x-1"
                     >
                       <Activity className="w-3.5 h-3.5 text-teal-400" />
-                      <span>Timeline</span>
+                      <span>{docStrings.timeline}</span>
                     </button>
                   )}
                 </div>
@@ -280,7 +429,7 @@ export const DoctorView: React.FC = () => {
               <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-2">
                 <div className="text-xs font-bold text-amber-950 uppercase tracking-wide flex items-center space-x-1.5">
                   <AlertCircle className="w-4 h-4 text-amber-600" />
-                  <span>Referral Trigger &amp; Frontline Triage Summary</span>
+                  <span>{docStrings.triageSummary}</span>
                 </div>
                 <p className="text-sm font-semibold text-slate-900">
                   {selectedReferral.reason}
@@ -371,17 +520,26 @@ export const DoctorView: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (currentPatient) {
-                      setActiveTeleconsultPatient(currentPatient);
-                    }
-                  }}
-                  className="w-full sm:w-auto bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-600 hover:to-emerald-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-2 shadow-md shrink-0 hover:scale-105 active:scale-95"
-                >
-                  <Video className="w-4 h-4" />
-                  <span>Launch Teleconsult</span>
-                </button>
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                  <button
+                    onClick={() => {
+                      if (currentPatient) {
+                        handleStartCall(currentPatient);
+                      }
+                    }}
+                    className="flex-1 sm:flex-initial bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-extrabold text-xs px-5 py-3 rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-2 shadow-md hover:scale-105 active:scale-95"
+                  >
+                    <Video className="w-4 h-4" />
+                    <span>{docStrings.startVideoConsultation}</span>
+                  </button>
+                  <button
+                    onClick={() => setShowScheduleModal(true)}
+                    className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs px-4 py-3 rounded-xl transition-colors cursor-pointer flex items-center justify-center space-x-1.5"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-teal-400" />
+                    <span>{docStrings.scheduleForLater}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Action Buttons: Accept Referral & Record Outcome */}
@@ -392,7 +550,7 @@ export const DoctorView: React.FC = () => {
                     className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm py-3 px-4 rounded-xl transition-colors cursor-pointer flex items-center justify-center space-x-2 shadow-xs"
                   >
                     <CheckCircle className="w-4 h-4 text-teal-200" />
-                    <span>Accept Referral Case</span>
+                    <span>{docStrings.acceptCase}</span>
                   </button>
                 )}
 
@@ -407,7 +565,7 @@ export const DoctorView: React.FC = () => {
                 >
                   <Stethoscope className="w-4 h-4" />
                   <span>
-                    {selectedReferral.status === 'Completed' ? 'View/Update Consultation Rx' : 'Record Consultation Outcome & Rx'}
+                    {selectedReferral.status === 'Completed' ? docStrings.viewUpdateRx : docStrings.recordOutcome}
                   </span>
                 </button>
               </div>
@@ -604,6 +762,163 @@ export const DoctorView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Live Teleconsultation Outgoing Call Status */}
+      {callingState !== 'idle' && callingPatient && (
+        <div className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl text-white animate-in fade-in zoom-in-95 duration-150">
+            <div className="relative mx-auto w-24 h-24 mb-5 flex items-center justify-center">
+              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                callingState === 'declined' || callingState === 'unavailable'
+                  ? 'bg-rose-500'
+                  : 'bg-emerald-400'
+              }`}></span>
+              <div className="relative w-20 h-20 rounded-2xl bg-teal-800 text-white flex items-center justify-center text-3xl font-extrabold shadow-lg border-2 border-teal-400/40">
+                {callingPatient.name.charAt(0)}
+              </div>
+            </div>
+
+            <div className="inline-block px-3 py-1 rounded-full text-xs font-bold mb-2 uppercase tracking-wider bg-teal-500/20 text-teal-300 border border-teal-400/30">
+              {callingState === 'calling' && 'Connecting Link...'}
+              {callingState === 'ringing' && 'Ringing on Patient Device...'}
+              {callingState === 'accepted' && 'Patient Accepted! Joining Room...'}
+              {callingState === 'declined' && 'Call Declined'}
+              {callingState === 'unavailable' && 'Patient Offline'}
+              {callingState === 'missed' && 'Call Unanswered'}
+            </div>
+
+            <h3 className="text-xl font-extrabold">{callingPatient.name}</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Village: {callingPatient.village} &bull; ABHA: {callingPatient.abhaId}
+            </p>
+
+            <p className="text-xs text-slate-300 my-4 bg-slate-800/80 p-3 rounded-xl border border-slate-700/80">
+              {callingMessage || (callingState === 'ringing' ? 'Waiting for patient to accept video call...' : 'Establishing secure teleconsultation session...')}
+            </p>
+
+            <div className="flex items-center justify-center space-x-3 pt-2">
+              {(callingState === 'declined' || callingState === 'unavailable' || callingState === 'missed') ? (
+                <>
+                  <button
+                    onClick={() => {
+                      setCallingState('idle');
+                      setShowScheduleModal(true);
+                    }}
+                    className="bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all cursor-pointer flex items-center space-x-1.5"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-teal-200" />
+                    <span>Schedule Appointment</span>
+                  </button>
+                  <button
+                    onClick={() => setCallingState('idle')}
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-4 py-2.5 rounded-xl"
+                  >
+                    Close
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={handleCancelCall}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-full transition-all cursor-pointer flex items-center space-x-1.5 shadow-md shadow-rose-900/40"
+                >
+                  <PhoneOff className="w-4 h-4" />
+                  <span>Cancel Call</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Schedule Teleconsultation Appointment */}
+      {showScheduleModal && currentPatient && (
+        <div className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="bg-gradient-to-r from-teal-900 to-slate-900 p-5 text-white flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-700 text-white flex items-center justify-center">
+                  <Calendar className="w-5 h-5 text-teal-200" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold">Schedule Video Teleconsultation</h3>
+                  <p className="text-xs text-teal-200/90">Patient: {currentPatient.name}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowScheduleModal(false)}
+                className="text-slate-300 hover:text-white p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4 text-xs">
+              <div>
+                <label className="block font-extrabold text-slate-800 uppercase tracking-wider mb-1">
+                  Consultation Date
+                </label>
+                <input
+                  type="date"
+                  value={schedDate}
+                  onChange={(e) => setSchedDate(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 focus:outline-hidden focus:border-teal-600 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-slate-800 uppercase tracking-wider mb-1">
+                  Time Slot
+                </label>
+                <select
+                  value={schedTime}
+                  onChange={(e) => setSchedTime(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-900 focus:outline-hidden focus:border-teal-600 focus:bg-white"
+                >
+                  <option value="10:00 AM">10:00 AM (Morning OPD)</option>
+                  <option value="11:30 AM">11:30 AM (Morning Tele-Slot)</option>
+                  <option value="02:00 PM">02:00 PM (Afternoon Clinic)</option>
+                  <option value="03:30 PM">03:30 PM (Specialist Review)</option>
+                  <option value="05:00 PM">05:00 PM (Evening Tele-OPD)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-slate-800 uppercase tracking-wider mb-1">
+                  Consultation Purpose &amp; Pre-requisite
+                </label>
+                <textarea
+                  value={schedPurpose}
+                  onChange={(e) => setSchedPurpose(e.target.value)}
+                  rows={2}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-hidden focus:border-teal-600 focus:bg-white resize-none"
+                />
+              </div>
+
+              <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl text-teal-900 text-[11px] leading-relaxed">
+                Appointment will be added to the patient's ABDM portal and linked ASHA {currentPatient.linkedAshaName} will be notified to assist with diagnostics.
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border-t border-slate-200 px-5 py-3.5 flex items-center justify-end space-x-3">
+              <button
+                type="button"
+                onClick={() => setShowScheduleModal(false)}
+                className="px-4 py-2 font-bold text-slate-600 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSchedule}
+                className="bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all cursor-pointer flex items-center space-x-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Confirm &amp; Notify Patient</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

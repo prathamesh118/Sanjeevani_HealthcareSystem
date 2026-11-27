@@ -166,3 +166,81 @@ export interface UserProfile {
   linkedPatientId?: string;
 }
 
+export interface MedicineItem {
+  id: string;
+  code: string;
+  name: string;
+  strength: string;
+  form: 'Tablet' | 'Syrup' | 'Injection' | 'Ointment' | 'Packet' | 'Inhaler';
+  category: 'Analgesics' | 'Antibiotics' | 'Cardiovascular' | 'Maternal & Child' | 'Emergency Care' | 'Respiratory' | 'Diabetes';
+  facilityId: string;
+  facilityName: string;
+  batchNumber: string;
+  currentStock: number;
+  minThreshold: number;
+  unit: string;
+  expiryDate: string;
+  isEssential: boolean;
+  unitCostINR: number;
+}
+
+export interface MedicineDispenseRecord {
+  id: string;
+  medicineId: string;
+  medicineName: string;
+  strength: string;
+  patientId: string;
+  patientName: string;
+  quantity: number;
+  dispensedBy: string;
+  dispensedDate: string;
+  instructions: string;
+  facilityName: string;
+  encounterId?: string;
+}
+
+export interface DrugInteractionWarning {
+  type: 'drug-drug' | 'allergy' | 'pregnancy' | 'chronic-condition';
+  severity: 'critical' | 'moderate' | 'info';
+  title: string;
+  description: string;
+  recommendation: string;
+  interactingItems: string[];
+}
+
+export interface EmergencyDispatch {
+  id: string;
+  ambulanceNumber: string;
+  driverName: string;
+  driverPhone: string;
+  patientId: string;
+  patientName: string;
+  patientAge: number;
+  patientGender?: string;
+  pickupLocation: string;
+  destinationFacility: string;
+  status: 'Dispatched' | 'En Route to Patient' | 'Patient Onboard' | 'En Route to Hospital' | 'Arrived at Emergency';
+  priority: 'Red (Critical)' | 'Yellow (Urgent)';
+  triageReason: string;
+  dispatchedAt: string;
+  etaMinutes: number;
+  assignedBedType?: 'ICU' | 'Oxygen Bed' | 'Ventilator' | 'Trauma Ward';
+  assignedBedNumber?: string;
+  vitalsSummary: string;
+}
+
+export interface HospitalBedCapacity {
+  facilityId: string;
+  facilityName: string;
+  totalBeds: number;
+  occupiedBeds: number;
+  icuTotal: number;
+  icuAvailable: number;
+  oxygenTotal: number;
+  oxygenAvailable: number;
+  ventilatorTotal: number;
+  ventilatorAvailable: number;
+  bloodBankUnits: { group: string; units: number }[];
+  lastUpdated: string;
+}
+

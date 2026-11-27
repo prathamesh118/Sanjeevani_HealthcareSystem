@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm --prefix SIH-26133-Team-Sanjeevani/04_Source_Code/frontend install && npm --prefix SIH-26133-Team-Sanjeevani/04_Source_Code/frontend run build",
+  "outputDirectory": "SIH-26133-Team-Sanjeevani/04_Source_Code/frontend/dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

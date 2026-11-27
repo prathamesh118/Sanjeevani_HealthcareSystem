@@ -1,0 +1,10 @@
+{
+  "name": "sanjeevani-healthcare-system",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix SIH-26133-Team-Sanjeevani/04_Source_Code/frontend run dev",
+    "build": "npm --prefix SIH-26133-Team-Sanjeevani/04_Source_Code/frontend install && npm --prefix SIH-26133-Team-Sanjeevani/04_Source_Code/frontend run build",
+    "lint": "npm --prefix SIH-26133-Team-Sanjeevani/04_Source_Code/frontend run lint"
+  }
+}

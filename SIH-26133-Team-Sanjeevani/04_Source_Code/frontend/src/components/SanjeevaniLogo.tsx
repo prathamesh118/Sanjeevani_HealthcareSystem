@@ -50,10 +50,10 @@ export const SanjeevaniLogo: React.FC<SanjeevaniLogoProps> = ({
         </div>
 
         {(badge || facilitySubtitle) && (
-          <div className="flex flex-col justify-center space-y-0.5 pl-2.5 sm:pl-3.5 border-l border-slate-200">
+          <div className="flex flex-col justify-center space-y-0.5">
             {badge && <div className="flex items-center">{badge}</div>}
             {facilitySubtitle && (
-              <span className="text-[11px] font-medium text-slate-500 truncate max-w-[180px] sm:max-w-[260px] md:max-w-none">
+              <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-full truncate max-w-[200px] sm:max-w-[300px]">
                 {facilitySubtitle}
               </span>
             )}
