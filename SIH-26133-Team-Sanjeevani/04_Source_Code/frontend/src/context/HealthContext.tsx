@@ -34,6 +34,7 @@ import {
 } from '../data/seedData';
 import { translations, TranslationStrings } from '../translations';
 import { calculateTriage } from '../utils/triage';
+import { dbService, isSupabaseConfigured, saveSupabaseCredentials } from '../services/supabaseClient';
 
 interface HealthContextType {
   currentRole: UserRole;
@@ -46,6 +47,8 @@ interface HealthContextType {
   availableUsers: UserProfile[];
   language: Language;
   setLanguage: (lang: Language) => void;
+  isPostgresConnected: boolean;
+  configurePostgres: (url: string, anonKey: string) => void;
   t: TranslationStrings;
 
   
@@ -232,6 +235,41 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
   const [isOffline, setIsOffline] = useState<boolean>(false);
+  const [isPostgresConnected, setIsPostgresConnected] = useState<boolean>(() => isSupabaseConfigured());
+
+  // Cloud PostgreSQL Initial Load & Live Sync
+  useEffect(() => {
+    if (isSupabaseConfigured()) {
+      setIsPostgresConnected(true);
+      dbService.fetchPatients().then(data => {
+        if (data && data.length > 0) setPatients(data);
+      });
+      dbService.fetchReferrals().then(data => {
+        if (data && data.length > 0) setReferrals(data);
+      });
+      dbService.fetchEncounters().then(data => {
+        if (data && data.length > 0) setEncounters(data);
+      });
+      dbService.fetchAppointments().then(data => {
+        if (data && data.length > 0) setAppointments(data);
+      });
+    }
+  }, []);
+
+  const configurePostgres = (url: string, anonKey: string) => {
+    saveSupabaseCredentials(url, anonKey);
+    const connected = isSupabaseConfigured();
+    setIsPostgresConnected(connected);
+    if (connected) {
+      setNotification({
+        type: 'success',
+        message: 'PostgreSQL Database Connected Successfully!'
+      });
+      dbService.fetchPatients().then(data => {
+        if (data && data.length > 0) setPatients(data);
+      });
+    }
+  };
   const [pendingOfflineSyncCount, setPendingOfflineSyncCount] = useState<number>(3);
   const [demoStep, setDemoStep] = useState<number>(1);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'alert' } | null>(null);
@@ -458,6 +496,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setPatients(prev => [newPatient, ...prev]);
     setSelectedPatientId(newPatient.id);
+    if (isSupabaseConfigured()) {
+      dbService.upsertPatient(newPatient).catch(console.warn);
+    }
 
     addAudit(
       'New Patient Registered',
@@ -515,6 +556,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setEncounters(prev => [newEncounter, ...prev]);
+    if (isSupabaseConfigured()) {
+      dbService.insertEncounter(newEncounter).catch(console.warn);
+    }
 
     // Update patient last vitals
     setPatients(prev =>
@@ -1189,6 +1233,8 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         availableUsers: demoUsers,
         language,
         setLanguage,
+        isPostgresConnected,
+        configurePostgres,
         t,
         patients,
         encounters,
