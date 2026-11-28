@@ -25,8 +25,7 @@ import {
   Check,
   Layers,
   ArrowRight,
-  Lock,
-  Database
+  Lock
 } from 'lucide-react';
 import { AppModule } from './Sidebar';
 
@@ -59,19 +58,13 @@ export const Header: React.FC<HeaderProps> = ({
     pendingOfflineSyncCount,
     syncOfflineQueue,
     resetDemoData,
-    notification,
-    isPostgresConnected,
-    patients,
-    referrals,
-    medicines
+    notification
   } = useHealth();
 
   const [isPersonaMenuOpen, setIsPersonaMenuOpen] = useState(false);
   const personaDropdownRef = useRef<HTMLDivElement>(null);
-  const [isDbModalOpen, setIsDbModalOpen] = useState(false);
-  const dbModalRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdowns on outside click
+  // Close persona dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -79,12 +72,6 @@ export const Header: React.FC<HeaderProps> = ({
         !personaDropdownRef.current.contains(event.target as Node)
       ) {
         setIsPersonaMenuOpen(false);
-      }
-      if (
-        dbModalRef.current &&
-        !dbModalRef.current.contains(event.target as Node)
-      ) {
-        setIsDbModalOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -673,98 +660,6 @@ export const Header: React.FC<HeaderProps> = ({
               <Mic className="w-2.5 h-2.5 text-white" />
             </div>
           </button>
-
-          {/* Cloud PostgreSQL Database Status Pill & Popover */}
-          <div className="relative" ref={dbModalRef}>
-            <button
-              type="button"
-              onClick={() => setIsDbModalOpen(!isDbModalOpen)}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shadow-2xs ${
-                isPostgresConnected
-                  ? 'border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100/70 text-indigo-800'
-                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'
-              }`}
-              title="Click to view Cloud PostgreSQL (Supabase) Database status"
-            >
-              <Database className={`w-3.5 h-3.5 ${isPostgresConnected ? 'text-indigo-600' : 'text-slate-400'}`} />
-              <span className="hidden xl:inline">PostgreSQL</span>
-              <span
-                className={`w-2 h-2 rounded-full inline-block ${
-                  isPostgresConnected ? 'bg-emerald-500 shadow-sm animate-pulse' : 'bg-slate-300'
-                }`}
-              />
-            </button>
-
-            {/* Database Details Dropdown Modal */}
-            {isDbModalOpen && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold">
-                      <Database className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900 leading-tight">
-                        PostgreSQL Database
-                      </h4>
-                      <p className="text-[10px] text-slate-500">
-                        {isPostgresConnected ? 'Cloud Instance Active' : 'Disconnected (Offline Local Cache)'}
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
-                      isPostgresConnected
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200'
-                    }`}
-                  >
-                    {isPostgresConnected ? 'CONNECTED' : 'LOCAL MODE'}
-                  </span>
-                </div>
-
-                <div className="mt-3 space-y-2 text-[11px]">
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                    <span className="text-slate-500 font-medium">Provider:</span>
-                    <span className="font-semibold text-slate-800">Supabase Cloud</span>
-                  </div>
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                    <span className="text-slate-500 font-medium">Project ID:</span>
-                    <span className="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">
-                      gfnbuyuklhhhkkezlfgi
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                    <span className="text-slate-500 font-medium">Sync Mode:</span>
-                    <span className="font-semibold text-emerald-700 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Live Bi-directional
-                    </span>
-                  </div>
-                  <div className="pt-2">
-                    <span className="text-slate-500 font-medium block mb-1.5">Live Database Records:</span>
-                    <div className="grid grid-cols-3 gap-1.5 text-center">
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <div className="text-xs font-extrabold text-teal-800">{patients?.length || 16}</div>
-                        <div className="text-[9px] text-slate-500">Patients</div>
-                      </div>
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <div className="text-xs font-extrabold text-blue-800">{referrals?.length || 4}</div>
-                        <div className="text-[9px] text-slate-500">Referrals</div>
-                      </div>
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <div className="text-xs font-extrabold text-indigo-800">{medicines?.length || 15}</div>
-                        <div className="text-[9px] text-slate-500">Medicines</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-3 pt-2.5 border-t border-slate-100 text-[10px] text-slate-400 text-center">
-                  All clinical writes & triage outcomes sync securely to PostgreSQL.
-                </div>
-              </div>
-            )}
-          </div>
 
           {/* Offline / Online Status Pill */}
           <button
