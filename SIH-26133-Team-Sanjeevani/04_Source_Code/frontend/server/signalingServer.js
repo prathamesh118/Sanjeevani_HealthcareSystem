@@ -69,6 +69,20 @@ const socketUsers = new Map();
 const activeSessions = new Map();
 
 // REST Endpoints
+app.get(['/', '/api'], (req, res) => {
+  res.json({
+    status: 'online',
+    service: 'Sanjeevani Healthcare Backend & WebRTC Signaling Server',
+    version: '1.0.0',
+    endpoints: {
+      health: '/api/health',
+      onlineUsers: '/api/users/online',
+      consultations: '/api/consultations',
+      appointments: '/api/appointments'
+    }
+  });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
