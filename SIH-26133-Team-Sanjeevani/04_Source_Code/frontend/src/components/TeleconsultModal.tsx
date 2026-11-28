@@ -67,7 +67,8 @@ export const TeleconsultModal: React.FC<TeleconsultModalProps> = ({ onConsultati
 
   const pat = activeTeleconsultPatient;
   const vitals = pat?.lastVitals;
-  const consultationId = pat ? `tc_${pat.id}_${new Date().toISOString().slice(0, 10)}` : '';
+  const activeSession = teleconsultService.getActiveSession();
+  const consultationId = activeSession?.consultationId || (pat ? `tc_${pat.id}_session` : '');
 
   // 1. Initialize WebRTC and listen for remote stream
   useEffect(() => {
@@ -83,6 +84,19 @@ export const TeleconsultModal: React.FC<TeleconsultModalProps> = ({ onConsultati
     // Set initial scratchpad notes based on triage
     if (pat.riskReason) {
       setConsultNotes(`Initial Triage Flag: ${pat.riskReason}\nPrimary Symptoms: ${(pat.symptoms || []).join(', ')}`);
+    }
+
+    // Check if streams are already active
+    const existingLocal = teleconsultService.getLocalStream();
+    if (existingLocal && localVideoRef.current) {
+      localVideoRef.current.srcObject = existingLocal;
+      localVideoRef.current.play().catch(e => console.warn(e));
+    }
+    const existingRemote = teleconsultService.getRemoteStream();
+    if (existingRemote && remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = existingRemote;
+      remoteVideoRef.current.play().catch(e => console.warn(e));
+      setConnectionState('connected');
     }
 
     // Subscribe to remote video stream

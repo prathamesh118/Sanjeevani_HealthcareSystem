@@ -324,12 +324,27 @@ io.on('connection', (socket) => {
     socket.join(roomName);
     console.log(`[WebRTC Join] Socket ${socket.id} (User: ${userId}, ${role}) joined ${roomName}`);
 
-    // Notify other peers in this room that a peer has joined
+    // Notify other peers in this room that a new peer has joined
     socket.to(roomName).emit('webrtc:peer_joined', {
       socketId: socket.id,
       userId,
       role
     });
+
+    // Also check if other peers already exist in the room and notify this socket
+    const room = io.sockets.adapter.rooms.get(roomName);
+    if (room && room.size > 1) {
+      for (const peerSocketId of room) {
+        if (peerSocketId !== socket.id) {
+          const peerMeta = socketUsers.get(peerSocketId);
+          socket.emit('webrtc:existing_peer', {
+            socketId: peerSocketId,
+            userId: peerMeta?.userId,
+            role: peerMeta?.role
+          });
+        }
+      }
+    }
   });
 
   socket.on('webrtc:offer', ({ consultationId, offer, toSocketId }) => {

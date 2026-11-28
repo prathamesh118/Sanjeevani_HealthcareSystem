@@ -108,6 +108,7 @@ export const PatientView: React.FC = () => {
 
   const handleAcceptCall = () => {
     if (!incomingCall) return;
+    teleconsultService.setActiveSession(incomingCall);
     teleconsultService.acceptCall(incomingCall.consultationId, currentPatient.id);
     setIncomingCall(null);
     setActiveTeleconsultPatient(currentPatient);

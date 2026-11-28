@@ -99,7 +99,7 @@ export const DoctorView: React.FC = () => {
     setCallingState('calling');
     setCallingMessage(`Connecting to ${patient.name}...`);
 
-    const consultationId = `tc_${patient.id}_${Date.now()}`;
+    const consultationId = `tc_${patient.id}_session`;
     teleconsultService.initiateCall({
       consultationId,
       patientId: patient.id,
@@ -115,7 +115,7 @@ export const DoctorView: React.FC = () => {
 
   const handleCancelCall = () => {
     if (callingPatient) {
-      teleconsultService.cancelCall(`tc_${callingPatient.id}`);
+      teleconsultService.cancelCall(`tc_${callingPatient.id}_session`);
     }
     setCallingState('idle');
     setCallingPatient(null);

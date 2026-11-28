@@ -62,6 +62,7 @@ class TeleconsultService {
   private ringtoneInterval: number | null = null;
   private isMuted: boolean = false;
   private isCameraOff: boolean = false;
+  private pendingCandidates: any[] = [];
 
   // Event Listeners
   private onIncomingCallCallback?: (session: TeleconsultSession) => void;
@@ -137,7 +138,7 @@ class TeleconsultService {
 
       this.socket.on('webrtc:peer_joined', async ({ socketId, role }) => {
         console.log('[WebRTC] Peer joined room:', socketId, role);
-        // If we are doctor or already have localStream, create an offer
+        // Create an offer to connect with the joining peer
         if (this.peerConnection && this.localStream) {
           try {
             const offer = await this.peerConnection.createOffer({
@@ -156,6 +157,26 @@ class TeleconsultService {
         }
       });
 
+      this.socket.on('webrtc:existing_peer', async ({ socketId, role }) => {
+        console.log('[WebRTC] Existing peer in room:', socketId, role);
+        if (this.peerConnection && this.localStream) {
+          try {
+            const offer = await this.peerConnection.createOffer({
+              offerToReceiveAudio: true,
+              offerToReceiveVideo: true
+            });
+            await this.peerConnection.setLocalDescription(offer);
+            this.socket?.emit('webrtc:offer', {
+              consultationId: this.currentSession?.consultationId,
+              offer,
+              toSocketId: socketId
+            });
+          } catch (err) {
+            console.error('[WebRTC] Error creating offer for existing peer:', err);
+          }
+        }
+      });
+
       this.socket.on('webrtc:offer', async ({ offer, fromSocketId }) => {
         console.log('[WebRTC] Received offer from:', fromSocketId);
         if (!this.peerConnection) {
@@ -163,6 +184,7 @@ class TeleconsultService {
         }
         try {
           await this.peerConnection?.setRemoteDescription(new RTCSessionDescription(offer));
+          await this.flushPendingCandidates();
           const answer = await this.peerConnection?.createAnswer();
           if (answer) {
             await this.peerConnection?.setLocalDescription(answer);
@@ -181,18 +203,22 @@ class TeleconsultService {
         console.log('[WebRTC] Received answer from:', fromSocketId);
         try {
           await this.peerConnection?.setRemoteDescription(new RTCSessionDescription(answer));
+          await this.flushPendingCandidates();
         } catch (err) {
           console.error('[WebRTC] Error setting remote description for answer:', err);
         }
       });
 
       this.socket.on('webrtc:ice_candidate', async ({ candidate }) => {
-        if (candidate && this.peerConnection) {
+        if (!candidate) return;
+        if (this.peerConnection && this.peerConnection.remoteDescription) {
           try {
             await this.peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
           } catch (err) {
-            console.error('[WebRTC] Error adding ICE candidate:', err);
+            console.warn('[WebRTC] Error adding ICE candidate:', err);
           }
+        } else {
+          this.pendingCandidates.push(candidate);
         }
       });
 
@@ -547,6 +573,35 @@ class TeleconsultService {
     return false;
   }
 
+  private async flushPendingCandidates() {
+    if (this.peerConnection && this.peerConnection.remoteDescription && this.pendingCandidates.length > 0) {
+      for (const cand of this.pendingCandidates) {
+        try {
+          await this.peerConnection.addIceCandidate(new RTCIceCandidate(cand));
+        } catch (e) {
+          console.warn('[WebRTC] Error flushing ICE candidate:', e);
+        }
+      }
+      this.pendingCandidates = [];
+    }
+  }
+
+  public getLocalStream(): MediaStream | null {
+    return this.localStream;
+  }
+
+  public getRemoteStream(): MediaStream | null {
+    return this.remoteStream;
+  }
+
+  public getActiveSession(): TeleconsultSession | null {
+    return this.currentSession;
+  }
+
+  public setActiveSession(session: TeleconsultSession | null) {
+    this.currentSession = session;
+  }
+
   public cleanupWebRTC() {
     if (this.localStream) {
       this.localStream.getTracks().forEach((track) => track.stop());
@@ -557,6 +612,7 @@ class TeleconsultService {
       this.peerConnection = null;
     }
     this.remoteStream = null;
+    this.pendingCandidates = [];
     this.isMuted = false;
     this.isCameraOff = false;
   }
