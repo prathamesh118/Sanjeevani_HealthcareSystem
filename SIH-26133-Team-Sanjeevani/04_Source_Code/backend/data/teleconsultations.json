@@ -1,0 +1,28 @@
+[
+  {
+    "patientId": "pat-101",
+    "id": "consult-1795850025232",
+    "durationSec": 240,
+    "prescriptions": [
+      "Labetalol 100mg",
+      "Iron Folic Acid (IFA)"
+    ],
+    "patientName": "Savita Devi",
+    "doctorName": "Dr. Rajesh Kulkarni",
+    "diagnosis": "Gestational Hypertension - Mild",
+    "status": "Completed"
+  },
+  {
+    "patientId": "pat-101",
+    "id": "consult-1795850000115",
+    "durationSec": 240,
+    "prescriptions": [
+      "Labetalol 100mg",
+      "Iron Folic Acid (IFA)"
+    ],
+    "patientName": "Savita Devi",
+    "doctorName": "Dr. Rajesh Kulkarni",
+    "diagnosis": "Gestational Hypertension - Mild",
+    "status": "Completed"
+  }
+]

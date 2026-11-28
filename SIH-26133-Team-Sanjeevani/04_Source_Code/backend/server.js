@@ -74,6 +74,7 @@ app.get(['/', '/api'], (req, res) => {
     status: 'online',
     service: 'Sanjeevani Healthcare Backend & WebRTC Signaling Server',
     version: '1.0.0',
+    interactiveTester: 'http://localhost:3001/test',
     methodsSupported: ['GET', 'POST', 'PUT', 'DELETE'],
     endpoints: {
       'GET /api/health': 'Health check & socket presence',
@@ -86,6 +87,121 @@ app.get(['/', '/api'], (req, res) => {
       'DELETE /api/appointments/:id': 'Cancel / delete an appointment'
     }
   });
+});
+
+// Interactive Browser GUI for Testing All REST Methods (GET, POST, PUT, DELETE)
+app.get('/test', (req, res) => {
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Sanjeevani API Live Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-6 font-sans">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <div class="border-b border-slate-700 pb-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-black text-teal-400">Sanjeevani REST API Explorer</h1>
+        <p class="text-xs text-slate-400 mt-0.5">Live Interactive Browser Tester for all HTTP Methods (GET, POST, PUT, DELETE)</p>
+      </div>
+      <span class="px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded-full text-xs font-bold">Port 3001 • Online</span>
+    </div>
+
+    <!-- Buttons Grid for all 4 Methods -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <button onclick="runRequest('GET', '/api/health')" class="px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-between shadow transition-all cursor-pointer">
+        <span class="bg-blue-800 px-1.5 py-0.5 rounded text-[10px]">GET</span> <span class="font-mono text-[11px]">/api/health</span>
+      </button>
+      <button onclick="runPost()" class="px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-between shadow transition-all cursor-pointer">
+        <span class="bg-emerald-800 px-1.5 py-0.5 rounded text-[10px]">POST</span> <span class="font-mono text-[11px]">/appointments</span>
+      </button>
+      <button onclick="runPut()" class="px-4 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center justify-between shadow transition-all cursor-pointer">
+        <span class="bg-amber-800 px-1.5 py-0.5 rounded text-[10px]">PUT</span> <span class="font-mono text-[11px]">/appointments/:id</span>
+      </button>
+      <button onclick="runDelete()" class="px-4 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center justify-between shadow transition-all cursor-pointer">
+        <span class="bg-rose-800 px-1.5 py-0.5 rounded text-[10px]">DELETE</span> <span class="font-mono text-[11px]">/appointments/:id</span>
+      </button>
+    </div>
+
+    <!-- Live Console Output Panel -->
+    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <div class="flex items-center space-x-2">
+          <span id="methodBadge" class="px-2 py-0.5 rounded text-xs font-black bg-slate-800 text-slate-300">IDLE</span>
+          <span id="urlDisplay" class="font-mono text-xs text-slate-400">Click any button above to execute live request</span>
+        </div>
+        <span id="statusBadge" class="text-xs font-bold text-slate-500">Ready</span>
+      </div>
+      <pre id="output" class="text-xs font-mono text-teal-300 overflow-x-auto max-h-96 p-2">// Click any button above (GET, POST, PUT, DELETE) to view live response payload here...</pre>
+    </div>
+
+    <div class="text-center text-xs text-slate-500">
+      Press <kbd class="bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 font-mono">F12</kbd> &rarr; <strong class="text-slate-400">Network Tab</strong> in browser to see the live HTTP request headers, payload, and timing!
+    </div>
+  </div>
+
+  <script>
+    let currentId = 'apt-' + Date.now();
+
+    async function runRequest(method, url, body = null) {
+      const badge = document.getElementById('methodBadge');
+      const urlDisp = document.getElementById('urlDisplay');
+      const statusBadge = document.getElementById('statusBadge');
+      const out = document.getElementById('output');
+
+      badge.innerText = method;
+      badge.className = 'px-2 py-0.5 rounded text-xs font-black ' + (
+        method === 'GET' ? 'bg-blue-600 text-white' :
+        method === 'POST' ? 'bg-emerald-600 text-white' :
+        method === 'PUT' ? 'bg-amber-600 text-white' : 'bg-rose-600 text-white'
+      );
+      urlDisp.innerText = url;
+      statusBadge.innerText = 'Executing...';
+      statusBadge.className = 'text-xs font-bold text-amber-400 animate-pulse';
+
+      try {
+        const opts = { method, headers: { 'Content-Type': 'application/json' } };
+        if (body) opts.body = JSON.stringify(body);
+        const res = await fetch(url, opts);
+        const data = await res.json();
+        statusBadge.innerText = res.status + ' ' + res.statusText;
+        statusBadge.className = res.ok ? 'text-xs font-bold text-emerald-400' : 'text-xs font-bold text-rose-400';
+        out.innerText = JSON.stringify(data, null, 2);
+      } catch (e) {
+        statusBadge.innerText = 'Network Error';
+        statusBadge.className = 'text-xs font-bold text-rose-400';
+        out.innerText = e.message;
+      }
+    }
+
+    function runPost() {
+      currentId = 'apt-' + Date.now();
+      runRequest('POST', '/api/appointments', {
+        id: currentId,
+        patientName: 'Savita Devi',
+        providerName: 'Dr. Rajesh Kulkarni',
+        date: '2026-11-29',
+        time: '11:00 AM',
+        type: 'teleconsult',
+        status: 'Scheduled',
+        purpose: 'Routine High-Risk Antenatal Checkup'
+      });
+    }
+
+    function runPut() {
+      runRequest('PUT', '/api/appointments/' + currentId, {
+        status: 'Confirmed - Teleconsult Ready',
+        remarks: 'Vitals verified by ANM Priya Sharma. Prioritized for Doctor OPD.'
+      });
+    }
+
+    function runDelete() {
+      runRequest('DELETE', '/api/appointments/' + currentId);
+    }
+  </script>
+</body>
+</html>`);
 });
 
 app.get('/api/health', (req, res) => {

@@ -1,4 +1,4 @@
-﻿# Sanjeevani Backend REST API Test Suite
+# Sanjeevani Backend REST API Test Suite
 # Demonstrates GET, POST, PUT, DELETE methods on http://localhost:3001
 
 Write-Host "`n=======================================================" -ForegroundColor Cyan

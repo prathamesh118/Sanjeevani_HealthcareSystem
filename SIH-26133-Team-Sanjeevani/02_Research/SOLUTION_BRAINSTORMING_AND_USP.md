@@ -1,9 +1,4 @@
 # Solution Brainstorming and USP
-
-## SIH Problem Statement ID
-
-26133
-
 ---
 
 ## Purpose

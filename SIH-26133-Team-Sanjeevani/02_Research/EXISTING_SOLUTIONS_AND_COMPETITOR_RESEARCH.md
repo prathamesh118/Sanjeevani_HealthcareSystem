@@ -1,8 +1,4 @@
 # Existing Solutions and Competitor Research
-
-## SIH Problem Statement ID
-26133
-
 ---
 
 ## Purpose
