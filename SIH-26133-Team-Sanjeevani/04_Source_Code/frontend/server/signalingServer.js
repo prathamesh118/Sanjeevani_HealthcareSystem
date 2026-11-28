@@ -74,11 +74,16 @@ app.get(['/', '/api'], (req, res) => {
     status: 'online',
     service: 'Sanjeevani Healthcare Backend & WebRTC Signaling Server',
     version: '1.0.0',
+    methodsSupported: ['GET', 'POST', 'PUT', 'DELETE'],
     endpoints: {
-      health: '/api/health',
-      onlineUsers: '/api/users/online',
-      consultations: '/api/consultations',
-      appointments: '/api/appointments'
+      'GET /api/health': 'Health check & socket presence',
+      'GET /api/users/online': 'Real-time online doctors & patients',
+      'GET /api/consultations': 'Fetch consultation records',
+      'POST /api/consultations': 'Create new consultation session record',
+      'GET /api/appointments': 'List all scheduled appointments',
+      'POST /api/appointments': 'Create a new appointment',
+      'PUT /api/appointments/:id': 'Update appointment details or status',
+      'DELETE /api/appointments/:id': 'Cancel / delete an appointment'
     }
   });
 });
@@ -145,6 +150,31 @@ app.post('/api/appointments', (req, res) => {
   appointments.unshift(newAppt);
   saveJson(APPOINTMENTS_FILE, appointments);
   res.json({ success: true, appointment: newAppt });
+});
+
+app.put('/api/appointments/:id', (req, res) => {
+  const { id } = req.params;
+  const updates = req.body;
+  const appointments = loadJson(APPOINTMENTS_FILE, []);
+  const index = appointments.findIndex(a => a.id === id);
+  if (index === -1) {
+    return res.status(404).json({ error: `Appointment ${id} not found` });
+  }
+  appointments[index] = { ...appointments[index], ...updates };
+  saveJson(APPOINTMENTS_FILE, appointments);
+  res.json({ success: true, message: `Appointment ${id} updated successfully`, appointment: appointments[index] });
+});
+
+app.delete('/api/appointments/:id', (req, res) => {
+  const { id } = req.params;
+  let appointments = loadJson(APPOINTMENTS_FILE, []);
+  const initialLength = appointments.length;
+  appointments = appointments.filter(a => a.id !== id);
+  if (appointments.length === initialLength) {
+    return res.status(404).json({ error: `Appointment ${id} not found` });
+  }
+  saveJson(APPOINTMENTS_FILE, appointments);
+  res.json({ success: true, message: `Appointment ${id} deleted successfully` });
 });
 
 // Socket.IO Real-Time Signaling Handlers
