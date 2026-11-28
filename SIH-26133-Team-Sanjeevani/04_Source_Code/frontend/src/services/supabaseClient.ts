@@ -18,9 +18,17 @@ const getCredentials = () => {
   const storedUrl = typeof window !== 'undefined' ? localStorage.getItem('sanjeevani_supabase_url') || '' : '';
   const storedKey = typeof window !== 'undefined' ? localStorage.getItem('sanjeevani_supabase_anon_key') || '' : '';
 
+  let url = (envUrl || storedUrl).trim();
+  const key = (envKey || storedKey).trim();
+
+  // Auto-normalize if only project ref ID was provided (e.g. "gfnbuyuklhhhkkezlfgi")
+  if (url && !url.startsWith('http')) {
+    url = `https://${url}.supabase.co`;
+  }
+
   return {
-    url: envUrl || storedUrl,
-    key: envKey || storedKey
+    url,
+    key
   };
 };
 
@@ -85,9 +93,7 @@ export const mapPatientToDb = (p: Patient) => ({
   abha_id: p.abhaId,
   phone: p.phone,
   village: p.village,
-  language: p.language,
   linked_asha_name: p.linkedAshaName,
-  linked_asha_phone: p.linkedAshaPhone,
   registered_date: p.registeredDate,
   has_given_digital_consent: p.hasGivenDigitalConsent,
   medical_history: p.medicalHistory,
