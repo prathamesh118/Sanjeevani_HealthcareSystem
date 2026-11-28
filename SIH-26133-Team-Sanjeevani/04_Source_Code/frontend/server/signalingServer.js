@@ -605,6 +605,17 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3001;
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n[PORT CONFLICT] Port ${PORT} is already in use by another running instance.`);
+    console.error(`Automatically free it by running: npx kill-port ${PORT}\n`);
+    process.exit(1);
+  } else {
+    throw err;
+  }
+});
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`=======================================================`);
   console.log(`  Sanjeevani Teleconsultation Signaling Service Active`);
