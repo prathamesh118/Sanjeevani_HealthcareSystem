@@ -23,7 +23,7 @@ import {
   Calendar,
   X
 } from 'lucide-react';
-import { teleconsultService, ChatMessage } from '../services/teleconsultService';
+import { teleconsultService, ChatMessage, getSignalingUrl } from '../services/teleconsultService';
 import { Patient, Encounter } from '../types';
 
 interface TeleconsultModalProps {
@@ -273,7 +273,7 @@ export const TeleconsultModal: React.FC<TeleconsultModalProps> = ({ onConsultati
 
     // 3. Notify backend API
     try {
-      await fetch('http://localhost:3001/api/consultations', {
+      await fetch(`${getSignalingUrl()}/api/consultations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
