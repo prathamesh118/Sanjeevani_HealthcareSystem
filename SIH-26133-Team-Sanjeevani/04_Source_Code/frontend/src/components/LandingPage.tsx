@@ -78,12 +78,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     login: language === 'hi' ? 'लॉगिन' : language === 'mr' ? 'लॉगिन' : 'Login',
     heroBadge: language === 'hi' ? 'राष्ट्रीय ग्रामीण स्वास्थ्य निरंतरता मंच' : language === 'mr' ? 'राष्ट्रीय ग्रामीण आरोग्य सातत्य मंच' : 'National Rural Healthcare Continuity Platform',
     heroTitle1: language === 'hi' ? 'संबद्ध स्वास्थ्य सेवा।' : language === 'mr' ? 'अखंड आरोग्य सेवा.' : 'Connected Healthcare.',
-    heroTitle2: language === 'hi' ? 'बेहतर निरंतर देखभाल।' : language === 'mr' ? 'उत्तम सातत्यपूर्ण काळजी.' : 'Better Continuity of Care.',
+    heroTitle2: language === 'hi' ? 'बेहतर निरंतर देखभाल।' : language === 'mr' ? 'उत्तम सातत्यपूर्ण काळजी.' : 'Continuity of Care.',
     heroDesc: language === 'hi' 
       ? 'मरीज़ों, फ्रंटलाइन स्वास्थ्य कार्यकर्ताओं और डॉक्टरों को एक एकीकृत डिजिटल स्वास्थ्य मंच के माध्यम से एक साथ लाना।' 
       : language === 'mr' 
       ? 'रुग्ण, क्षेत्रीय आरोग्य सेविका आणि डॉक्टरांना एकात्मिक डिजिटल आरोग्य मंचाद्वारे एकत्र आणणे.' 
-      : '{landingStrings.heroDesc}',
+      : 'Unifying rural citizens, frontline ASHA workers, and specialist doctors through an integrated ABDM-compliant digital healthcare platform.',
     primaryCta: language === 'hi' ? 'स्वास्थ्य पोर्टल में प्रवेश करें' : language === 'mr' ? 'आरोग्य पोर्टलमध्ये प्रवेश करा' : 'Access Healthcare Portal',
     secondaryCta: language === 'hi' ? 'हमारा समाधान देखें' : language === 'mr' ? 'उपाययोजना एक्सप्लोर करा' : 'Explore Our Solution'
   };
